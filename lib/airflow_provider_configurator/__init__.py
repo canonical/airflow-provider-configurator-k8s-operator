@@ -6,7 +6,7 @@
 """Public API of the airflow_provider_configuration relation interface.
 
 This package implements both sides of the `airflow_provider_configuration`
-relation between the airflow-provider-configurator charm (provider) and the
+relation between the airflow-provider-configurator-k8s charm (provider) and the
 airflow-coordinator charm (requirer).
 """
 

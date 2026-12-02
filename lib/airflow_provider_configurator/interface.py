@@ -9,7 +9,7 @@ This module contains the data model shared over the relation, plus the provider
 and requirer handler classes. It is implemented directly on top of `ops`, with no
 external charm-lib dependency.
 
-The provider (the airflow-provider-configurator charm) shares:
+The provider (the airflow-provider-configurator-k8s charm) shares:
   * `provider_configuration`: a Jinja2 template string for the non-sensitive
     provider configuration, with placeholders (e.g. `{{ provider__gcs__conn_id }}`)
     where sensitive values belong.
@@ -21,7 +21,7 @@ secret to obtain the sensitive values. The actual render into airflow.cfg happen
 later, once, in whichever charm (a core charm, or the coordinator itself for its
 own DB-migration copy) writes the file.
 
-### Provider Charm (airflow-provider-configurator)
+### Provider Charm (airflow-provider-configurator-k8s)
 
 ```python
 from airflow_provider_configurator import AirflowProviderConfiguratorProvides
@@ -104,7 +104,7 @@ class AirflowProviderConfiguratorProviderModel:
 class AirflowProviderConfiguratorProvides(ops.Object):
     """Provider side of the airflow_provider_configuration relation.
 
-    Used by the airflow-provider-configurator charm to publish validated provider
+    Used by the airflow-provider-configurator-k8s charm to publish validated provider
     configuration (both the non-sensitive template and a reference to a charm
     secret holding sensitive values) to related airflow-coordinator charms.
     """
@@ -296,7 +296,7 @@ class AirflowProviderConfiguratorRequires(ops.Object):
     """Requirer side of the airflow_provider_configuration relation.
 
     Used by the airflow-coordinator charm to read provider configuration shared by
-    the airflow-provider-configurator charm.
+    the airflow-provider-configurator-k8s charm.
     """
 
     def __init__(
