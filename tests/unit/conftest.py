@@ -50,7 +50,7 @@ def provider_context():
     return ops.testing.Context(
         charm_type=ProviderHarnessCharm,
         meta={
-            "name": "airflow-provider-configurator",
+            "name": "airflow-provider-configurator-k8s",
             "provides": {RELATION_NAME: {"interface": RELATION_INTERFACE}},
         },
     )
