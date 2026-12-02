@@ -1,7 +1,7 @@
 # This file configures Charmcraft.
 # See https://documentation.ubuntu.com/charmcraft/stable/reference/files/charmcraft-yaml-file/
 type: charm
-name: airflow-provider-configurator
+name: airflow-provider-configurator-k8s
 title: Airflow Provider Configurator
 summary: A charm to configure Airflow providers for Charmed Airflow.
 description: |
@@ -17,9 +17,9 @@ description: |
 links:
   contact: Workflows Team <workflows-charmers@canonical.com>
   issues:
-    - https://github.com/canonical/airflow-provider-configurator/issues
+    - https://github.com/canonical/airflow-provider-configurator-k8s-operator/issues
   source:
-    - https://github.com/canonical/airflow-provider-configurator
+    - https://github.com/canonical/airflow-provider-configurator-k8s-operator
 
 # Documentation:
 # https://documentation.ubuntu.com/charmcraft/stable/howto/build-guides/select-platforms/
