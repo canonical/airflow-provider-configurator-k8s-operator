@@ -1,9 +1,27 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [[package]]
-name = "airflow-provider-configurator"
+name = "airflow-provider-configurator-charmlib"
+version = "0.1.0"
+source = { directory = "lib" }
+dependencies = [
+    { name = "ops" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "ops", specifier = ">=3,<4" }]
+
+[package.metadata.requires-dev]
+format = [{ name = "ruff" }]
+lint = [
+    { name = "codespell" },
+    { name = "ruff" },
+]
+
+[[package]]
+name = "airflow-provider-configurator-k8s-operator"
 version = "0.0"
 source = { virtual = "." }
 dependencies = [
@@ -57,24 +75,6 @@ unit = [
     { name = "coverage", extras = ["toml"] },
     { name = "ops", extras = ["testing"] },
     { name = "pytest" },
-]
-
-[[package]]
-name = "airflow-provider-configurator-charmlib"
-version = "0.1.0"
-source = { directory = "lib" }
-dependencies = [
-    { name = "ops" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "ops", specifier = ">=3,<4" }]
-
-[package.metadata.requires-dev]
-format = [{ name = "ruff" }]
-lint = [
-    { name = "codespell" },
-    { name = "ruff" },
 ]
 
 [[package]]
