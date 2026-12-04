@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.urls]
-source = "https://github.com/canonical/airflow-provider-configurator/tree/main/lib"
+source = "https://github.com/canonical/airflow-provider-configurator-k8s-operator/tree/main/lib"
 
 [dependency-groups]
 format = [

@@ -10,7 +10,7 @@ import ops.testing
 from charm import AirflowProviderConfiguratorCharm
 from security_logging import ProviderSecurityLogger
 
-TARGET = "airflow-provider-configurator"
+TARGET = "airflow-provider-configurator-k8s"
 
 
 def _event_from_log(caplog) -> dict:

@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 CHARMCRAFT_FILE = yaml.safe_load(pathlib.Path("./charmcraft.yaml").read_text())
 GIT_SYNC_IMAGE = CHARMCRAFT_FILE["resources"]["git-sync-image"]["upstream-source"]
 
-APP_NAME = "airflow-provider-configurator"
+APP_NAME = "airflow-provider-configurator-k8s"
 GIT_INTEGRATOR_APP = "git-integrator"
 GIT_INTEGRATOR_CHANNEL = "1.0/edge"
 WORKLOAD_CONTAINER = "git-sync"

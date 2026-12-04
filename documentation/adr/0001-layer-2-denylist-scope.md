@@ -2,7 +2,7 @@
 
 - **Date:** 2026-10-07
 - **Spec:** WF029 §§1.3.1, 3.1, 3.2.2 and 3.4
-- **Affects:** airflow-provider-configurator (`src/denylist.yaml`, `src/denylist.py`)
+- **Affects:** airflow-provider-configurator-k8s-operator (`src/denylist.yaml`, `src/denylist.py`)
 
 ## Context
 

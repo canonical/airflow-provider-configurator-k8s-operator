@@ -33,7 +33,7 @@ GIT_SYNC_KNOWN_HOSTS_FILE = "/git-creds/known_hosts"
 # Script git-sync runs (via --exechook-command) after each changed sync.
 EXECHOOK_SCRIPT_PATH = "/usr/local/bin/notify-content-synced"
 # Pebble custom-notice key fired by the exechook when content changes.
-CONTENT_SYNCED_NOTICE_KEY = "canonical.com/airflow-provider-configurator/content-synced"
+CONTENT_SYNCED_NOTICE_KEY = "canonical.com/airflow-provider-configurator-k8s/content-synced"
 # Signal git-sync listens on (via --sync-on-signal) to run a sync immediately
 # instead of waiting for the next --period tick. Used by the sync-now action so
 # the already-running poller does the fetch: starting a second git-sync against

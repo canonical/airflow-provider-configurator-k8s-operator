@@ -62,5 +62,5 @@ jobs:
           credentials: ${{ secrets.CHARMHUB_TOKEN }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           channel: 1.0/edge
-          tag-prefix: airflow-provider-configurator
+          tag-prefix: airflow-provider-configurator-k8s
           built-charm-path: ${{ steps.charm.outputs.path }}

@@ -40,8 +40,8 @@ logger = logging.getLogger(__name__)
 
 # A real, reachable SSH git host. Only its *host key* is used anonymously (via
 # ssh-keyscan); no test authenticates against it.
-SSH_REPO_URL = "git@github.com:canonical/airflow-provider-configurator.git"
-HTTPS_REPO_URL = "https://github.com/canonical/airflow-provider-configurator"
+SSH_REPO_URL = "git@github.com:canonical/airflow-provider-configurator-k8s-operator.git"
+HTTPS_REPO_URL = "https://github.com/canonical/airflow-provider-configurator-k8s-operator"
 
 SSH_KEY_FILE = "/git-creds/ssh_key"
 KNOWN_HOSTS_FILE = "/git-creds/known_hosts"
@@ -246,14 +246,14 @@ def test_custom_ssh_port_is_folded_into_the_url_and_the_pin(juju: jubilant.Juju)
     """
     _configure_ssh(
         juju,
-        repository_url="git@ssh.github.com:canonical/airflow-provider-configurator.git",
+        repository_url="git@ssh.github.com:canonical/airflow-provider-configurator-k8s-operator.git",
         ssh_port=443,
     )
     _wait_for_rejected_key(juju)
 
     plan = _workload(juju, _PEBBLE_PLAN)
     expected_repo = (
-        "--repo=ssh://git@ssh.github.com:443/canonical/airflow-provider-configurator.git"
+        "--repo=ssh://git@ssh.github.com:443/canonical/airflow-provider-configurator-k8s-operator.git"
     )
     assert expected_repo in plan
 
