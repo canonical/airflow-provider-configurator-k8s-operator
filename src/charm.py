@@ -30,6 +30,10 @@ import urllib.parse
 from pathlib import PurePosixPath
 
 import charms.git_integrator.v0.git as git
+import charms.loki_k8s.v0.charm_logging as charm_logging
+import charms.loki_k8s.v1.loki_push_api as loki_push_api
+import cosl
+import cosl.loki_logger
 import ops
 from airflow_provider_configurator import AirflowProviderConfiguratorProvides
 
@@ -65,6 +69,7 @@ from constants import (
     INVALID_SSH_PORT_MESSAGE,
     INVALID_SSH_URL_MESSAGE,
     KNOWN_HOSTS_SCAN_FAILED_MESSAGE,
+    LOGGING_RELATION_NAME,
     MALFORMED_CONFIG_FILE_MESSAGE,
     MISSING_FILE_PATH_MESSAGE,
     MISSING_GIT_RELATION_MESSAGE,
@@ -86,6 +91,31 @@ from constants import (
 
 logger = logging.getLogger(__name__)
 
+_JUJU_TOPOLOGY_LABEL_MAP = {
+    "model": "juju_model",
+    "model_uuid": "juju_model_uuid",
+    "application": "juju_application",
+    "unit": "juju_unit",
+    "charm_name": "juju_charm",
+}
+
+
+class _JujuTopologyLogFilter(logging.Filter):
+    """Attach Juju topology labels and ``job='charm-logs'`` to log records."""
+
+    def __init__(self, labels: dict[str, str]) -> None:
+        super().__init__()
+        self._labels = labels
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Merge Juju topology labels and ``job='charm-logs'`` into ``record.labels``."""
+        existing = getattr(record, "labels", None)
+        merged = {**self._labels, "job": "charm-logs"}
+        if isinstance(existing, dict):
+            merged.update(existing)
+        record.labels = merged
+        return True
+
 
 class ExitWithStatusError(Exception):
     """Base class of exceptions for when a method has an opinion on the unit status."""
@@ -101,6 +131,30 @@ class ExitWithStatusError(Exception):
         return self.status_type(self.message)
 
 
+def _with_juju_topology_log_filter(charm_cls: type[ops.CharmBase]) -> type[ops.CharmBase]:
+    """Attach ``_JujuTopologyLogFilter`` to ``LokiHandler`` instances after ``@log_charm``."""
+    original_init = charm_cls.__init__
+
+    def wrapped_init(self: ops.CharmBase, framework: ops.Framework, *args, **kwargs) -> None:
+        original_init(self, framework, *args, **kwargs)
+        if not getattr(self, "_loki_push_api_endpoints", None):
+            return
+        topology_labels = dict(
+            cosl.JujuTopology.from_charm(self).as_dict(remapped_keys=_JUJU_TOPOLOGY_LABEL_MAP)
+        )
+        log_filter = _JujuTopologyLogFilter(topology_labels)
+        for handler in logging.getLogger().handlers:
+            if isinstance(handler, cosl.loki_logger.LokiHandler) and not any(
+                isinstance(f, _JujuTopologyLogFilter) for f in handler.filters
+            ):
+                handler.addFilter(log_filter)
+
+    charm_cls.__init__ = wrapped_init
+    return charm_cls
+
+
+@_with_juju_topology_log_filter
+@charm_logging.log_charm(logging_endpoints="_loki_push_api_endpoints")
 class AirflowProviderConfiguratorCharm(ops.CharmBase):
     """Charm the application."""
 
@@ -118,6 +172,11 @@ class AirflowProviderConfiguratorCharm(ops.CharmBase):
         )
         self._sync_period = str(self.config[CONFIG_SYNC_PERIOD])
         self._config_provider = AirflowProviderConfiguratorProvides(self)
+        self._logging = loki_push_api.LokiPushApiConsumer(
+            self,
+            relation_name=LOGGING_RELATION_NAME,
+            forward_alert_rules=False,
+        )
 
         # Layer 2 keys dropped during this hook, recorded in _publish_configuration
         # (before the content-hash dedup) so the status still reflects them on a
@@ -147,6 +206,16 @@ class AirflowProviderConfiguratorCharm(ops.CharmBase):
         self.framework.observe(self.on.sync_now_action, self._on_sync_now_action)
 
     # ---- config accessors -------------------------------------------------
+
+    @property
+    def _loki_push_api_endpoints(self) -> list[str]:
+        """Return Loki push API endpoint URLs from an active logging relation."""
+        relation = self.model.get_relation(LOGGING_RELATION_NAME)
+        if not relation or not relation.active:
+            return []
+        return [
+            endpoint["url"] for endpoint in self._logging.loki_endpoints if endpoint.get("url")
+        ]
 
     @property
     def _file_path(self) -> str | None:
