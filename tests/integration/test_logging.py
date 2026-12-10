@@ -53,9 +53,12 @@ def test_logging_integration_forwards_to_loki_and_stops_on_removal(
             delay=5,
         )
 
-        # Wait until Loki's ingester ring is actually ready to accept pushes.
+        # Wait until Loki's ingester ring is actually ready to accept pushes (HTTP 200).
         for _ in range(24):
-            if "ready" in juju.ssh("loki/0", "curl -s http://localhost:3100/ready").lower():
+            status_code = juju.ssh(
+                "loki/0", "curl -s -o /dev/null -w '%{http_code}' http://localhost:3100/ready"
+            ).strip()
+            if status_code == "200":
                 break
             time.sleep(5)
         else:
@@ -109,7 +112,7 @@ def test_logging_integration_forwards_to_loki_and_stops_on_removal(
             lambda status: jubilant.all_agents_idle(status, APP_NAME),
             error=jubilant.any_error,
         )
-        time.sleep(5)
+        time.sleep(15)
         assert _query_loki_streams(juju, logql, after_remove_ns) == []
     finally:
         for app in (APP_NAME, "otelcol", "loki"):

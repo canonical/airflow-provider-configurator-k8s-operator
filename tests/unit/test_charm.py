@@ -2018,12 +2018,18 @@ class TestCharmLogging:
                 assert labels["charm_name"] == "airflow-provider-configurator-k8s"
                 assert labels["unit"] == "airflow-provider-configurator-k8s/0"
 
-                # Verify _JujuTopologyLogFilter attaches juju_* + job='charm-logs'
-                # while preserving existing record.labels.
+                # Verify _JujuTopologyLogFilter attaches juju_* + job='charm-logs',
+                # preserves custom record.labels, and prevents topology/job spoofing.
                 mock_emit.reset_mock()
                 logging.getLogger("test.preserve").info(
                     "preserve-labels-check",
-                    extra={"labels": {"custom_label": "kept"}},
+                    extra={
+                        "labels": {
+                            "custom_label": "kept",
+                            "juju_application": "spoofed",
+                            "job": "spoofed",
+                        }
+                    },
                 )
                 preserved_records = [
                     call.args[0]

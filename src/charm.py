@@ -109,10 +109,10 @@ class _JujuTopologyLogFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         """Merge Juju topology labels and ``job='charm-logs'`` into ``record.labels``."""
-        existing = getattr(record, "labels", None)
-        merged = {**self._labels, "job": "charm-logs"}
-        if isinstance(existing, dict):
-            merged.update(existing)
+        existing = getattr(record, "labels", {})
+        merged = dict(existing) if isinstance(existing, dict) else {}
+        merged.update(self._labels)
+        merged["job"] = "charm-logs"
         record.labels = merged
         return True
 
