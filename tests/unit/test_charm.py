@@ -1973,3 +1973,129 @@ class TestSecurityEvents:
             context.run(context.on.update_status(), state)
         actions = [c.args[0] for c in mock_log.call_args_list]
         assert ("withdraw_provider_configuration" in actions) is expect_logged
+
+
+class TestCharmLogging:
+    def test_logging_relation_forwards_json_owasp_events_and_clears_on_removal(
+        self, context, container
+    ):
+        import dataclasses
+        import logging
+        from unittest.mock import patch
+
+        import cosl.loki_logger
+
+        endpoint_url = "http://otel-collector-0.otel-collector-endpoints:3500/loki/api/v1/push"
+        logging_relation = ops.testing.Relation(
+            "logging",
+            remote_units_data={0: {"endpoint": json.dumps({"url": endpoint_url})}},
+        )
+        state = ops.testing.State(
+            leader=True,
+            containers=[container],
+            relations=[logging_relation],
+        )
+
+        root_logger = logging.getLogger()
+        before_handlers = list(root_logger.handlers)
+        before_filters = list(root_logger.filters)
+        try:
+            with (
+                patch.object(cosl.loki_logger.LokiHandler, "emit") as mock_emit,
+                context(context.on.relation_changed(logging_relation), state) as mgr,
+            ):
+                assert mgr.charm._loki_push_api_endpoints == [endpoint_url]
+                loki_handlers = [
+                    h
+                    for h in root_logger.handlers
+                    if h not in before_handlers and isinstance(h, cosl.loki_logger.LokiHandler)
+                ]
+                assert len(loki_handlers) == 1
+                labels = loki_handlers[0].emitter.labels
+                assert labels["model"] == state.model.name
+                assert labels["model_uuid"] == state.model.uuid
+                assert labels["application"] == "airflow-provider-configurator-k8s"
+                assert labels["charm_name"] == "airflow-provider-configurator-k8s"
+                assert labels["unit"] == "airflow-provider-configurator-k8s/0"
+
+                # Verify _JujuTopologyLogFilter attaches juju_* + job='charm-logs'
+                # while preserving existing record.labels.
+                mock_emit.reset_mock()
+                logging.getLogger("test.preserve").info(
+                    "preserve-labels-check",
+                    extra={"labels": {"custom_label": "kept"}},
+                )
+                preserved_records = [
+                    call.args[0]
+                    for call in mock_emit.call_args_list
+                    if call.args[0].getMessage() == "preserve-labels-check"
+                ]
+                assert len(preserved_records) == 1
+                built_labels = loki_handlers[0].emitter.build_labels(preserved_records[0])
+                assert built_labels["juju_model"] == state.model.name
+                assert built_labels["juju_model_uuid"] == state.model.uuid
+                assert built_labels["juju_application"] == "airflow-provider-configurator-k8s"
+                assert built_labels["juju_charm"] == "airflow-provider-configurator-k8s"
+                assert built_labels["juju_unit"] == "airflow-provider-configurator-k8s/0"
+                assert built_labels["job"] == "charm-logs"
+                assert built_labels["custom_label"] == "kept"
+
+                mock_emit.reset_mock()
+                mgr.charm._security_events.log_configuration_change(
+                    "withdraw_provider_configuration",
+                    {"reason": "test"},
+                )
+                owasp_records = [
+                    call.args[0]
+                    for call in mock_emit.call_args_list
+                    if "owasp_event" in call.args[0].getMessage()
+                ]
+                assert len(owasp_records) == 1
+                owasp_labels = loki_handlers[0].emitter.build_labels(owasp_records[0])
+                assert owasp_labels["juju_application"] == "airflow-provider-configurator-k8s"
+                assert owasp_labels["job"] == "charm-logs"
+                owasp_payload = json.loads(loki_handlers[0].format(owasp_records[0]))[
+                    "owasp_event"
+                ]
+                assert (
+                    owasp_payload["event"]
+                    == "authz_admin:unattributed,withdraw_provider_configuration"
+                )
+                assert owasp_payload["appid"] == "airflow.provider-configurator"
+                assert owasp_payload["data"]["reason"] == "test"
+
+                state_out = mgr.run()
+        finally:
+            root_logger.handlers[:] = before_handlers
+            root_logger.filters[:] = before_filters
+
+        # Breaking the logging relation removes the endpoint and does not attach LokiHandler
+        rel_after = state_out.get_relation(logging_relation.id)
+        try:
+            with context(context.on.relation_broken(rel_after), state_out) as mgr:
+                assert mgr.charm._loki_push_api_endpoints == []
+                state_broken = mgr.run()
+            assert not any(
+                isinstance(h, cosl.loki_logger.LokiHandler) and h not in before_handlers
+                for h in root_logger.handlers
+            )
+            assert not any(
+                isinstance(f, charm_module._JujuTopologyLogFilter) and f not in before_filters
+                for f in root_logger.filters
+            )
+
+            # Subsequent hook after relation removal does not attach LokiHandler
+            state_after_remove = dataclasses.replace(
+                state_broken,
+                relations=[r for r in state_broken.relations if r.id != logging_relation.id],
+            )
+            with context(context.on.update_status(), state_after_remove) as mgr:
+                assert mgr.charm._loki_push_api_endpoints == []
+                mgr.run()
+            assert not any(
+                isinstance(h, cosl.loki_logger.LokiHandler) and h not in before_handlers
+                for h in root_logger.handlers
+            )
+        finally:
+            root_logger.handlers[:] = before_handlers
+            root_logger.filters[:] = before_filters
