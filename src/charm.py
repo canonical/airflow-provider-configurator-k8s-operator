@@ -98,6 +98,7 @@ _JUJU_TOPOLOGY_LABEL_MAP = {
     "unit": "juju_unit",
     "charm_name": "juju_charm",
 }
+_AIRFLOW_LOKI_HANDLER_ATTR = "_airflow_charm_logging_handler"
 
 
 class _JujuTopologyLogFilter(logging.Filter):
@@ -132,10 +133,17 @@ class ExitWithStatusError(Exception):
 
 
 def _with_juju_topology_log_filter(charm_cls: type[ops.CharmBase]) -> type[ops.CharmBase]:
-    """Attach ``_JujuTopologyLogFilter`` to ``LokiHandler`` instances after ``@log_charm``."""
+    """Manage Airflow-owned ``LokiHandler`` lifecycle and attach ``_JujuTopologyLogFilter``."""
     original_init = charm_cls.__init__
 
     def wrapped_init(self: ops.CharmBase, framework: ops.Framework, *args, **kwargs) -> None:
+        root_logger = logging.getLogger()
+        for existing in list(root_logger.handlers):
+            if getattr(existing, _AIRFLOW_LOKI_HANDLER_ATTR, False):
+                root_logger.removeHandler(existing)
+                existing.close()
+
+        before_ids = {id(h) for h in root_logger.handlers}
         original_init(self, framework, *args, **kwargs)
         if not getattr(self, "_loki_push_api_endpoints", None):
             return
@@ -143,10 +151,9 @@ def _with_juju_topology_log_filter(charm_cls: type[ops.CharmBase]) -> type[ops.C
             cosl.JujuTopology.from_charm(self).as_dict(remapped_keys=_JUJU_TOPOLOGY_LABEL_MAP)
         )
         log_filter = _JujuTopologyLogFilter(topology_labels)
-        for handler in logging.getLogger().handlers:
-            if isinstance(handler, cosl.loki_logger.LokiHandler) and not any(
-                isinstance(f, _JujuTopologyLogFilter) for f in handler.filters
-            ):
+        for handler in root_logger.handlers:
+            if id(handler) not in before_ids and isinstance(handler, cosl.loki_logger.LokiHandler):
+                setattr(handler, _AIRFLOW_LOKI_HANDLER_ATTR, True)
                 handler.addFilter(log_filter)
 
     charm_cls.__init__ = wrapped_init

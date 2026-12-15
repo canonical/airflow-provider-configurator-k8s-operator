@@ -36,7 +36,7 @@ def test_logging_integration_forwards_to_loki_and_stops_on_removal(
         app=APP_NAME,
         resources={"git-sync-image": GIT_SYNC_IMAGE},
     )
-    juju.deploy("loki-k8s", app="loki", channel="2/stable", trust=True)
+    juju.deploy("loki-k8s", app="loki", channel="3.7/stable", trust=True)
     juju.deploy("opentelemetry-collector-k8s", app="otelcol", channel="0.130/stable", trust=True)
     juju.integrate("otelcol:send-loki-logs", "loki:logging")
 

@@ -2071,37 +2071,68 @@ class TestCharmLogging:
                 assert owasp_payload["data"]["reason"] == "test"
 
                 state_out = mgr.run()
-        finally:
-            root_logger.handlers[:] = before_handlers
-            root_logger.filters[:] = before_filters
 
-        # Breaking the logging relation removes the endpoint and does not attach LokiHandler
-        rel_after = state_out.get_relation(logging_relation.id)
-        try:
-            with context(context.on.relation_broken(rel_after), state_out) as mgr:
-                assert mgr.charm._loki_push_api_endpoints == []
-                state_broken = mgr.run()
-            assert not any(
-                isinstance(h, cosl.loki_logger.LokiHandler) and h not in before_handlers
-                for h in root_logger.handlers
+            # Repeated initialization replaces rather than duplicates the Airflow-owned handler,
+            # and relation_broken self-cleans without touching unrelated LokiHandlers.
+            unrelated_loki = cosl.loki_logger.LokiHandler(
+                url="http://unrelated:3100/loki/api/v1/push"
             )
-            assert not any(
-                isinstance(f, charm_module._JujuTopologyLogFilter) and f not in before_filters
-                for f in root_logger.filters
-            )
+            root_logger.addHandler(unrelated_loki)
+            try:
+                with patch.object(cosl.loki_logger.LokiHandler, "emit"):
+                    with context(context.on.update_status(), state_out):
+                        airflow_handlers = [
+                            h
+                            for h in root_logger.handlers
+                            if getattr(h, charm_module._AIRFLOW_LOKI_HANDLER_ATTR, False)
+                        ]
+                        assert len(airflow_handlers) == 1
 
-            # Subsequent hook after relation removal does not attach LokiHandler
-            state_after_remove = dataclasses.replace(
-                state_broken,
-                relations=[r for r in state_broken.relations if r.id != logging_relation.id],
-            )
-            with context(context.on.update_status(), state_after_remove) as mgr:
-                assert mgr.charm._loki_push_api_endpoints == []
-                mgr.run()
-            assert not any(
-                isinstance(h, cosl.loki_logger.LokiHandler) and h not in before_handlers
-                for h in root_logger.handlers
-            )
+                    rel_after = state_out.get_relation(logging_relation.id)
+                    with (
+                        patch.object(
+                            airflow_handlers[0], "close", wraps=airflow_handlers[0].close
+                        ) as mock_close,
+                        context(context.on.relation_broken(rel_after), state_out) as mgr,
+                    ):
+                        assert mgr.charm._loki_push_api_endpoints == []
+                        state_broken = mgr.run()
+                    mock_close.assert_called_once()
+                    assert not any(
+                        isinstance(h, cosl.loki_logger.LokiHandler)
+                        and h is not unrelated_loki
+                        and h not in before_handlers
+                        for h in root_logger.handlers
+                    )
+                    assert unrelated_loki in root_logger.handlers
+                    assert not any(
+                        isinstance(f, charm_module._JujuTopologyLogFilter)
+                        and f not in before_filters
+                        for f in root_logger.filters
+                    )
+
+                    # Subsequent hook after relation removal does not attach LokiHandler
+                    state_after_remove = dataclasses.replace(
+                        state_broken,
+                        relations=[
+                            r for r in state_broken.relations if r.id != logging_relation.id
+                        ],
+                    )
+                    with context(context.on.update_status(), state_after_remove) as mgr:
+                        assert mgr.charm._loki_push_api_endpoints == []
+                        mgr.run()
+                    assert not any(
+                        isinstance(h, cosl.loki_logger.LokiHandler)
+                        and h is not unrelated_loki
+                        and h not in before_handlers
+                        for h in root_logger.handlers
+                    )
+            finally:
+                root_logger.removeHandler(unrelated_loki)
+                unrelated_loki.close()
         finally:
+            for h in list(root_logger.handlers):
+                if h not in before_handlers and isinstance(h, cosl.loki_logger.LokiHandler):
+                    h.close()
             root_logger.handlers[:] = before_handlers
             root_logger.filters[:] = before_filters
