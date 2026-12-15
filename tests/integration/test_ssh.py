@@ -252,9 +252,7 @@ def test_custom_ssh_port_is_folded_into_the_url_and_the_pin(juju: jubilant.Juju)
     _wait_for_rejected_key(juju)
 
     plan = _workload(juju, _PEBBLE_PLAN)
-    expected_repo = (
-        "--repo=ssh://git@ssh.github.com:443/canonical/airflow-provider-configurator-k8s-operator.git"
-    )
+    expected_repo = "--repo=ssh://git@ssh.github.com:443/canonical/airflow-provider-configurator-k8s-operator.git"
     assert expected_repo in plan
 
     known_hosts = _workload(juju, f"cat {KNOWN_HOSTS_FILE}")

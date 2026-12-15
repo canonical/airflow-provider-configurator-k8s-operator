@@ -5,6 +5,7 @@
 
 # Relations and workload.
 GIT_RELATION_NAME = "remote-airflow-provider-configurations"
+LOGGING_RELATION_NAME = "logging"
 # Relation over which the provider configuration is published to consumers
 # (the airflow-coordinator charm).
 PROVIDER_RELATION_NAME = "airflow-provider-configuration"
